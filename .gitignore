@@ -31,3 +31,4 @@ anglemaps/sigmas/rays
 config/SABREsim.conf.BAK
 config/SABREsim.conf.kin3mc.BAK
 config/SABREsim.conf.kin4mc.BAK
+*.BAK
