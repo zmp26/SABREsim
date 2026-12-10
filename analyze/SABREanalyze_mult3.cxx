@@ -67,6 +67,65 @@ std::pair<TVector3,TVector3> getJacobiMomenta(TVector3 k1, TVector3 k2, TVector3
 	return std::make_pair(kx,ky);
 }
 
+// helper function following Curtis Meyer's Dalitz Plot convention for helicity frame:
+// intermediate resonance a -> 2 + 3 with theta_2h = angle of particle 2 in rest frame
+// Computes cos(theta_2h) and theta_2h (in degrees) for decay a -> 2 + 3
+// in the helicity frame (rest frame of a). Here theta_2h is the angle between
+// the 3-momentum of daughter 2 (in the rest frame of a) and the spatial
+// direction of the boost that takes the parent (recoil) CM frame into the
+// rest frame of a.
+bool computeHelicityAngle(const TLorentzVector& p2_lab,
+							   const TLorentzVector& p3_lab,
+							   const TLorentzVector& parent_lab,
+							   double& cosTheta2h,
+							   double& theta2h_deg) {
+	cosTheta2h = -666.;
+	theta2h_deg = -666.;
+
+	const TVector3 beta_lab_to_parent = -parent_lab.BoostVector();
+	if (beta_lab_to_parent.Mag() >= 1.0) return false;
+
+	TLorentzVector p2_cm = p2_lab;
+	TLorentzVector p3_cm = p3_lab;
+	p2_cm.Boost(beta_lab_to_parent);
+	p3_cm.Boost(beta_lab_to_parent);
+
+	const TLorentzVector pa_cm = p2_cm + p3_cm;
+	const TVector3 beta_cm_to_a = -pa_cm.BoostVector();
+	if (beta_cm_to_a.Mag() <= 1e-12 || beta_cm_to_a.Mag() >= 1.0) return false;
+
+	const TVector3 helicityAxis = beta_cm_to_a.Unit();
+
+	TLorentzVector p2_in_a = p2_cm;
+	p2_in_a.Boost(beta_cm_to_a);
+	if (p2_in_a.P() <= 1e-12) return false;
+
+	cosTheta2h = std::max(-1.0, std::min(1.0, p2_in_a.Vect().Unit().Dot(helicityAxis)));
+	theta2h_deg = std::acos(cosTheta2h) * RADDEG;
+	return true;
+}
+
+//maps invariant mass m23 (for resonance 2+3) and helicity angle theta2h_deg to square dalitz coordinates
+// mPrime in [0,1] = (1/pi) acos(2*(m_12 - m_12_min)/(m_12_max - m_12_min) - 1)
+// thetaPrime in [0,1] = (1/pi)theta_12
+//note that function expects degrees, so replace (1/pi) with (1/180deg) in above equations
+bool computeSquareDalitzCoords(double M, double m1, double m2, double m3, double m23,
+							   double theta2h_deg,
+							   double& mPrime,
+							   double& thetaPrime) {
+	mPrime = -666.;
+	thetaPrime = -666.;
+
+	const double mMin = m2 + m3;
+	const double mMax = M - m1;
+	if (mMax <= mMin || theta2h_deg < 0.0 || theta2h_deg > 180.0) return false;
+
+	const double clampedM = std::max(mMin, std::min(mMax, m23));
+	mPrime = std::acos(2.0 * (clampedM - mMin) / (mMax - mMin) - 1.0)/M_PI;
+	thetaPrime = theta2h_deg / 180.0;
+	return true;
+}
+
 //B10ha_SABREPID_N3_M3
 void B10ha_SABREPID(const char* input_filename, TString simchan="paa"){
 	std::string s = input_filename;
@@ -184,6 +243,17 @@ void B10ha_SABREPID(const char* input_filename, TString simchan="paa"){
 									800, 21.76e6, 21.84e6);
 	hDalitzInvMass_a2->SetDirectory(outfile);
 
+	//square dalitz plots
+	TH2D *hSqDalitz_aa = new TH2D("hSqDalitz_aa",
+	                              "Square Dalitz (#alpha_{1}+#alpha_{2});#theta'_{2h}^{#alpha#alpha};m'_{#alpha#alpha}",
+	                              100, 0., 1., 100, 0., 1.);
+	hSqDalitz_aa->SetDirectory(outfile);
+
+	TH2D *hSqDalitz_pa = new TH2D("hSqDalitz_pa",
+	                              "Square Dalitz (p+#alpha);#theta'_{2h}^{p#alpha};m'_{p#alpha}",
+	                              100, 0., 1., 100, 0., 1.);
+	hSqDalitz_pa->SetDirectory(outfile);
+
 	TH2D *hErel_aa = new TH2D("hErel_aa","Erel p+a+a vs Erel a+a", 1400/8, 0, 7, 1400/8, 0, 7);
 	hErel_aa->SetDirectory(outfile);
 
@@ -197,14 +267,47 @@ void B10ha_SABREPID(const char* input_filename, TString simchan="paa"){
 	// 								800, 21.76e6, 21.84e6,
 	// 								70, 0, 7);
 
-	TH1D *hCosThetaH = new TH1D("hCosThetaH", "Cos(Helicity Angle) Distribution, #alpha#alpha intermediate;cos(#theta^{h}_{#alpha})", 100, -1., 1.);
-	hCosThetaH->SetDirectory(outfile);
+	// TH1D *hCosThetaH = new TH1D("hCosThetaH", "Cos(Helicity Angle) Distribution, #alpha#alpha intermediate;cos(#theta^{h}_{#alpha})", 100, -1., 1.);
+	// hCosThetaH->SetDirectory(outfile);
 	
-	TH1D *hThetaH = new TH1D("hThetaH", "Helicity Angle Distribution, #alpha#alpha intermediate;#theta^{h}_{#alpha} [deg]",90,0.,180.);
-	hThetaH->SetDirectory(outfile);
+	// TH1D *hThetaH = new TH1D("hThetaH", "Helicity Angle Distribution, #alpha#alpha intermediate;#theta^{h}_{#alpha} [deg]",90,0.,180.);
+	// hThetaH->SetDirectory(outfile);
 
-	TH2D *hCosThetaH_vs_M2aa = new TH2D("hCosThetaH_vs_M2aa", "Cos(Helicty Angle) vs M^{2}_{#alpha#alpha};M^{2}_{#alpha#alpha};cos(#theta^{h}_{#alpha})", 400, 55.57e6, 55.67e6, 100, -1., 1.);
-	hCosThetaH_vs_M2aa->SetDirectory(outfile);
+	// TH2D *hCosThetaH_vs_M2aa = new TH2D("hCosThetaH_vs_M2aa", "Cos(Helicty Angle) vs M^{2}_{#alpha#alpha};M^{2}_{#alpha#alpha};cos(#theta^{h}_{#alpha})", 400, 55.57e6, 55.67e6, 100, -1., 1.);
+	// hCosThetaH_vs_M2aa->SetDirectory(outfile);
+
+	// alpha1 + alpha2 resonance frame
+	TH1D *hCosTheta2h_aa = new TH1D("hCosTheta2h_aa", "cos(#theta_{2h}^{#alpha#alpha});cos(#theta_{2h}^{#alpha#alpha})", 100, -1., 1.);
+	hCosTheta2h_aa->SetDirectory(outfile);
+	TH1D *hTheta2h_aa_deg = new TH1D("hTheta2h_aa_deg", "#theta_{2h}^{#alpha#alpha} [deg];#theta_{2h}^{#alpha#alpha} [deg]", 90, 0., 180.);
+	hTheta2h_aa_deg->SetDirectory(outfile);
+
+	TH1D *hCosTheta3h_aa = new TH1D("hCosTheta3h_aa", "cos(#theta_{3h}^{#alpha#alpha});cos(#theta_{3h}^{#alpha#alpha})", 100, -1., 1.);
+	hCosTheta3h_aa->SetDirectory(outfile);
+	TH1D *hTheta3h_aa_deg = new TH1D("hTheta3h_aa_deg", "#theta_{3h}^{#alpha#alpha} [deg];#theta_{3h}^{#alpha#alpha} [deg]", 90, 0., 180.);
+	hTheta3h_aa_deg->SetDirectory(outfile);
+
+	// proton + alpha1 resonance frame
+	TH1D *hCosTheta2h_pa1 = new TH1D("hCosTheta2h_pa1", "cos(#theta_{2h}^{p#alpha_{1}});cos(#theta_{2h}^{p#alpha_{1}})", 100, -1., 1.);
+	hCosTheta2h_pa1->SetDirectory(outfile);
+	TH1D *hTheta2h_pa1_deg = new TH1D("hTheta2h_pa1_deg", "#theta_{2h}^{p#alpha_{1}} [deg];#theta_{2h}^{p#alpha_{1}} [deg]", 90, 0., 180.);
+	hTheta2h_pa1_deg->SetDirectory(outfile);
+
+	TH1D *hCosTheta3h_pa1 = new TH1D("hCosTheta3h_pa1", "cos(#theta_{3h}^{p#alpha_{1}});cos(#theta_{3h}^{p#alpha_{1}})", 100, -1., 1.);
+	hCosTheta3h_pa1->SetDirectory(outfile);
+	TH1D *hTheta3h_pa1_deg = new TH1D("hTheta3h_pa1_deg", "#theta_{3h}^{p#alpha_{1}} [deg];#theta_{3h}^{p#alpha_{1}} [deg]", 90, 0., 180.);
+	hTheta3h_pa1_deg->SetDirectory(outfile);
+
+	// proton + alpha2 resonance frame
+	TH1D *hCosTheta2h_pa2 = new TH1D("hCosTheta2h_pa2", "cos(#theta_{2h}^{p#alpha_{2}});cos(#theta_{2h}^{p#alpha_{2}})", 100, -1., 1.);
+	hCosTheta2h_pa2->SetDirectory(outfile);
+	TH1D *hTheta2h_pa2_deg = new TH1D("hTheta2h_pa2_deg", "#theta_{2h}^{p#alpha_{2}} [deg];#theta_{2h}^{p#alpha_{2}} [deg]", 90, 0., 180.);
+	hTheta2h_pa2_deg->SetDirectory(outfile);
+
+	TH1D *hCosTheta3h_pa2 = new TH1D("hCosTheta3h_pa2", "cos(#theta_{3h}^{p#alpha_{2}});cos(#theta_{3h}^{p#alpha_{2}})", 100, -1., 1.);
+	hCosTheta3h_pa2->SetDirectory(outfile);
+	TH1D *hTheta3h_pa2_deg = new TH1D("hTheta3h_pa2_deg", "#theta_{3h}^{p#alpha_{2}} [deg];#theta_{3h}^{p#alpha_{2}} [deg]", 90, 0., 180.);
+	hTheta3h_pa2_deg->SetDirectory(outfile);
 
 	TH2D *hSABREsumE_vs_ExSPS = new TH2D("hSABREsumE_vs_ExSPS", "SABRE sum E vs Ex SPS", 1400, 0, 7, 1400, 0, 7);
 	hSABREsumE_vs_ExSPS->SetDirectory(outfile);
@@ -490,8 +593,27 @@ void B10ha_SABREPID(const char* input_filename, TString simchan="paa"){
 	double residual_px, residual_py, residual_pz, residual_pmag;
 
 	double ExSPS, recoilEx, SABREsumE, m2aa, m2pa1, m2pa2;
-	double cosThetaH_a1, cosThetaH_a2;
-	double thetaH_a1_deg, thetaH_a2_deg;
+	// double cosThetaH_a1, cosThetaH_a2, cosThetaH_p;
+	// double thetaH_a1_deg, thetaH_a2_deg, thetaH_p_deg;
+	// double mprime_pa1, mprime_pa2, mprime_aa;
+	// double thetaprime_pa1, thetaprime_pa2, thetaprime_aa;
+
+	//alpha1+alpha2 resonance frame (2 = alpha1, 3 = alpha2)
+	double cosTheta2h_aa, theta2h_aa_deg;
+	double cosTheta3h_aa, theta3h_aa_deg;
+	double mPrime_aa, thetaPrime_aa;
+
+	//proton+alpha1 resonance frame (2 = proton, 3 = alpha1)
+	double cosTheta2h_pa1, theta2h_pa1_deg;
+	double cosTheta3h_pa1, theta3h_pa1_deg;
+	double mPrime_pa1, thetaPrime_pa1;
+
+	//proton+alpha2 resonance frame (2 = proton, 3 = alpha2)
+	double cosTheta2h_pa2, theta2h_pa2_deg;
+	double cosTheta3h_pa2, theta3h_pa2_deg;
+	double mPrime_pa2, thetaPrime_pa2;
+
+
 
 	double kxTMag, kyTMag, costhetakT, E_xT, E_yT, E_Txy_T; //only one set, as exchange of 1,2 -> 2,1 of a1 and a2 in T system changes only cos(thetak) -> -cos(thetak)
 	double kxY1Mag, kyY1Mag, costhetakY1, E_xY1, E_yY1, E_Txy_Y1;//need this set and below as exchange of 1,2 -> 2,1 of a1 and a2 in Y system is more complicated! (cos(thetak) -/> -cos(thetak), generally)
@@ -543,14 +665,40 @@ void B10ha_SABREPID(const char* input_filename, TString simchan="paa"){
 	outtree->Branch("m2_pa1", &m2pa1);
 	outtree->Branch("m2_pa2", &m2pa2);
 
+	// outtree->Branch("mprime", &mprime);
+	// outtree->Branch("thetaprime", &thetaprime);
+
 	outtree->Branch("ExSPS", &ExSPS);
 	outtree->Branch("RecEx", &recoilEx);
 	outtree->Branch("SABREsumE", &SABREsumE, "SABREsumE/D");
 
-	outtree->Branch("cosThetaH_a1", &cosThetaH_a1, "cosThetaH_a1/D");
-	outtree->Branch("cosThetaH_a2", &cosThetaH_a2, "cosThetaH_a2/D");
-	outtree->Branch("thetaH_a1_deg", &thetaH_a1_deg, "thetaH_a1_deg/D");
-	outtree->Branch("thetaH_a2_deg", &thetaH_a2_deg, "thetaH_a2_deg/D");
+	// outtree->Branch("cosThetaH_a1", &cosThetaH_a1, "cosThetaH_a1/D");
+	// outtree->Branch("cosThetaH_a2", &cosThetaH_a2, "cosThetaH_a2/D");
+	// outtree->Branch("cosThetaH_p", &cosThetaH_p, "cosThetaH_p/D");
+	// outtree->Branch("thetaH_a1_deg", &thetaH_a1_deg, "thetaH_a1_deg/D");
+	// outtree->Branch("thetaH_a2_deg", &thetaH_a2_deg, "thetaH_a2_deg/D");
+	// outtree->Branch("thetaH_p_deg", &thetaH_p_deg, "thetaH_p_deg/D");
+
+	outtree->Branch("cosTheta2h_aa", &cosTheta2h_aa, "cosTheta2h_aa/D");
+	outtree->Branch("cosTheta3h_aa", &cosTheta3h_aa, "cosTheta3h_aa/D");
+	outtree->Branch("theta2h_aa_deg", &theta2h_aa_deg, "theta2h_aa_deg/D");
+	outtree->Branch("theta3h_aa_deg", &theta3h_aa_deg, "theta3h_aa_deg/D");
+	outtree->Branch("mPrime_aa", &mPrime_aa, "mPrime_aa/D");
+	outtree->Branch("thetaPrime_aa", &thetaPrime_aa, "thetaPrime_aa/D");
+
+	outtree->Branch("cosTheta2h_pa1", &cosTheta2h_pa1, "cosTheta2h_pa1/D");
+	outtree->Branch("cosTheta3h_pa1", &cosTheta3h_pa1, "cosTheta3h_pa1/D");
+	outtree->Branch("theta2h_pa1_deg", &theta2h_pa1_deg, "theta2h_pa1_deg/D");
+	outtree->Branch("theta3h_pa1_deg", &theta3h_pa1_deg, "theta3h_pa1_deg/D");
+	outtree->Branch("mPrime_pa1", &mPrime_pa1, "mPrime_pa1/D");
+	outtree->Branch("thetaPrime_pa1", &thetaPrime_pa1, "thetaPrime_pa1/D");
+
+	outtree->Branch("cosTheta2h_pa2", &cosTheta2h_pa2, "cosTheta2h_pa2/D");
+	outtree->Branch("cosTheta3h_pa2", &cosTheta3h_pa2, "cosTheta3h_pa2/D");
+	outtree->Branch("theta2h_pa2_deg", &theta2h_pa2_deg, "theta2h_pa2_deg/D");
+	outtree->Branch("theta3h_pa2_deg", &theta3h_pa2_deg, "theta3h_pa2_deg/D");
+	outtree->Branch("mPrime_pa2", &mPrime_pa2, "mPrime_pa2/D");
+	outtree->Branch("thetaPrime_pa2", &thetaPrime_pa2, "thetaPrime_pa2/D");
 
 	//jacobi branches
 	//jacobi T
@@ -816,26 +964,33 @@ void B10ha_SABREPID(const char* input_filename, TString simchan="paa"){
 			TLorentzVector intermediateCM = alpha1CM + alpha2CM;
 			TVector3 betaCMtoIntermediateCM = -intermediateCM.BoostVector();
 
-			cosThetaH_a1 = -666.;
-			cosThetaH_a2 = -666.;
-			thetaH_a1_deg = -666.;
-			thetaH_a2_deg = -666.;
+			// cosThetaH_a1 = -666.;
+			// cosThetaH_a2 = -666.;
+			// cosThetaH_p = -666.;
+			// thetaH_a1_deg = -666.;
+			// thetaH_a2_deg = -666.;
+			// thetaH_p_deg = -666.;
+			cosTheta2h_aa = -666.; theta2h_aa_deg = -666.; cosTheta3h_aa = -666.; theta3h_aa_deg = -666.; mPrime_aa = -666.; thetaPrime_aa = -666.;
+			cosTheta2h_pa1 = -666.; theta2h_pa1_deg = -666.; cosTheta3h_pa1 = -666.; theta3h_pa1_deg = -666.; mPrime_pa1 = -666.; thetaPrime_pa1 = -666.;
+			cosTheta2h_pa2 = -666.; theta2h_pa2_deg = -666.; cosTheta3h_pa2 = -666.; theta3h_pa2_deg = -666.; mPrime_pa2 = -666.; thetaPrime_pa2 = -666.;
 
 
-			if(betaCMtoIntermediateCM.Mag() > 1e-12 && alpha1CM.P() > 1e-12 && alpha2CM.P() > 1e-12 ){
-				TVector3 helicityAxis = betaCMtoIntermediateCM.Unit();
-				TLorentzVector alpha1AA = alpha1CM;
-				TLorentzVector alpha2AA = alpha2CM;
+			// if(betaCMtoIntermediateCM.Mag() > 1e-12 && alpha1CM.P() > 1e-12 && alpha2CM.P() > 1e-12 ){
+			// 	TVector3 helicityAxis = betaCMtoIntermediateCM.Unit();
+			// 	TLorentzVector alpha1AA = alpha1CM;
+			// 	TLorentzVector alpha2AA = alpha2CM;
 
-				alpha1AA.Boost(betaCMtoIntermediateCM);
-				alpha2AA.Boost(betaCMtoIntermediateCM);
+			// 	alpha1AA.Boost(betaCMtoIntermediateCM);
+			// 	alpha2AA.Boost(betaCMtoIntermediateCM);
 
-				cosThetaH_a1 = std::max(-1.,std::min(1., alpha1CM.Vect().Unit().Dot(helicityAxis)));
-				cosThetaH_a2 = std::max(-1.,std::min(1., alpha1CM.Vect().Unit().Dot(helicityAxis)));
+			// 	cosThetaH_a1 = std::max(-1.,std::min(1., alpha1CM.Vect().Unit().Dot(helicityAxis)));
+			// 	cosThetaH_a2 = std::max(-1.,std::min(1., alpha2CM.Vect().Unit().Dot(helicityAxis)));
+			// 	cosThetaH_p = std::max(-1., std::min(1., protonCM.Vect().Unit().Dot(helicityAxis)));
 
-				thetaH_a1_deg = std::acos(cosThetaH_a1)*RADDEG;
-				thetaH_a2_deg = std::acos(cosThetaH_a2)*RADDEG;
-			}
+			// 	thetaH_a1_deg = std::acos(cosThetaH_a1)*RADDEG;
+			// 	thetaH_a2_deg = std::acos(cosThetaH_a2)*RADDEG;
+			// 	thetaH_p_deg = std::acos(cosThetaH_p)*RADDEG;
+			// }
 
 			//now we can do invariant mass stuff here, but remember we must double fill any p+a (p+a1 and p+a2 since we cannot tell a1 from a2)
 
@@ -843,11 +998,46 @@ void B10ha_SABREPID(const char* input_filename, TString simchan="paa"){
 			double m2_pa1 = (proton+alpha1).M2();
 			double m2_pa2 = (proton+alpha2).M2();
 
+			// alpha1 + alpha2 resonance (2 = alpha1, 3 = alpha2)
+			computeHelicityAngle(alpha1, alpha2, recoil, cosTheta2h_aa, theta2h_aa_deg);
+			computeHelicityAngle(alpha2, alpha1, recoil, cosTheta3h_aa, theta3h_aa_deg);
+			computeSquareDalitzCoords(recoil.M(), proton_mass, alpha1_mass, alpha2_mass,
+			                          std::sqrt(m2_aa), theta2h_aa_deg,
+			                          mPrime_aa, thetaPrime_aa);
+
+			// proton + alpha1 resonance (2 = proton, 3 = alpha1)
+			computeHelicityAngle(proton, alpha1, recoil, cosTheta2h_pa1, theta2h_pa1_deg);
+			computeHelicityAngle(alpha1, proton, recoil, cosTheta3h_pa1, theta3h_pa1_deg);
+			computeSquareDalitzCoords(recoil.M(), alpha2_mass, proton_mass, alpha1_mass,
+			                          std::sqrt(m2_pa1), theta2h_pa1_deg,
+			                          mPrime_pa1, thetaPrime_pa1);
+
+			// proton + alpha2 resonance (2 = proton, 3 = alpha2)
+			computeHelicityAngle(proton, alpha2, recoil, cosTheta2h_pa2, theta2h_pa2_deg);
+			computeHelicityAngle(alpha2, proton, recoil, cosTheta3h_pa2, theta3h_pa2_deg);
+			computeSquareDalitzCoords(recoil.M(), alpha1_mass, proton_mass, alpha2_mass,
+			                          std::sqrt(m2_pa2), theta2h_pa2_deg,
+			                          mPrime_pa2, thetaPrime_pa2);
+
+			//if (mPrime_aa >= 0.0 && mPrime_aa <= 1.0 && thetaPrime_aa >= 0.0 && thetaPrime_aa <= 1.0) {
+				hSqDalitz_aa->Fill(thetaPrime_aa, mPrime_aa);
+			//}
+
+			//if (mPrime_pa1 >= 0.0 && mPrime_pa1 <= 1.0 && thetaPrime_pa1 >= 0.0 && thetaPrime_pa1 <= 1.0) {
+				hSqDalitz_pa->Fill(thetaPrime_pa1, mPrime_pa1);
+			//}
+			//if (mPrime_pa2 >= 0.0 && mPrime_pa2 <= 1.0 && thetaPrime_pa2 >= 0.0 && thetaPrime_pa2 <= 1.0) {
+				hSqDalitz_pa->Fill(thetaPrime_pa2, mPrime_pa2);
+			//}
+
 			m2aa = m2_aa;
 			m2pa1 = m2_pa1;
 			m2pa2 = m2_pa2;
 			hDalitzInvMass_all->Fill(m2_aa, m2_pa1);
 			hDalitzInvMass_all->Fill(m2_aa, m2_pa2);
+
+			//square dalitz coordinates:
+
 
 			hErel_pa->Fill(std::sqrt(proton.E()-mass_p + alpha1.E()-mass_a + alpha2.E()-mass_a), std::sqrt(proton.E()-mass_p + alpha1.E()-mass_a));
 			hErel_pa->Fill(std::sqrt(proton.E()-mass_p + alpha1.E()-mass_a + alpha2.E()-mass_a), std::sqrt(proton.E()-mass_p + alpha2.E()-mass_a));
@@ -892,14 +1082,30 @@ void B10ha_SABREPID(const char* input_filename, TString simchan="paa"){
 				hDalitzEx->Fill(std::sqrt(m2_aa) - massgs_8Be, std::sqrt(m2_pa2) - massgs_5Li);
 				hDalitzEx_a2->Fill(std::sqrt(m2_aa) - massgs_8Be, std::sqrt(m2_pa2) - massgs_5Li);
 
-				hCosThetaH->Fill(cosThetaH_a1);
-				hCosThetaH->Fill(cosThetaH_a2);
+				hCosTheta2h_aa->Fill(cosTheta2h_aa);
+				hTheta2h_aa_deg->Fill(theta2h_aa_deg);
+				hCosTheta3h_aa->Fill(cosTheta3h_aa);
+				hTheta3h_aa_deg->Fill(theta3h_aa_deg);
 
-				hThetaH->Fill(thetaH_a1_deg);
-				hThetaH->Fill(thetaH_a2_deg);
 
-				hCosThetaH_vs_M2aa->Fill(m2_aa, cosThetaH_a1);
-				hCosThetaH_vs_M2aa->Fill(m2_aa, cosThetaH_a2);
+				hCosTheta2h_pa1->Fill(cosTheta2h_pa1);
+				hTheta2h_pa1_deg->Fill(theta2h_pa1_deg);
+				hCosTheta3h_pa1->Fill(cosTheta3h_pa1);
+				hTheta3h_pa1_deg->Fill(theta3h_pa1_deg);
+
+				hCosTheta2h_pa2->Fill(cosTheta2h_pa2);
+				hTheta2h_pa2_deg->Fill(theta2h_pa2_deg);
+				hCosTheta3h_pa2->Fill(cosTheta3h_pa2);
+				hTheta3h_pa2_deg->Fill(theta3h_pa2_deg);
+
+				//hCosThetaH->Fill(cosThetaH_a1);
+				//hCosThetaH->Fill(cosThetaH_a2);
+
+				//hThetaH->Fill(thetaH_a1_deg);
+				//hThetaH->Fill(thetaH_a2_deg);
+
+				//hCosThetaH_vs_M2aa->Fill(m2_aa, cosThetaH_a1);
+				//hCosThetaH_vs_M2aa->Fill(m2_aa, cosThetaH_a2);
 			}
 
 			hSABREsumE_vs_ExSPS->Fill(ExSPS, SABREsumE);
@@ -1724,7 +1930,7 @@ void B10ha_kin4mcPID(const char* input_filename, TString simchan="paa"){
 				alpha2AA.Boost(betaCMtoIntermediateCM);
 
 				cosThetaH_a1 = std::max(-1.,std::min(1., alpha1CM.Vect().Unit().Dot(helicityAxis)));
-				cosThetaH_a2 = std::max(-1.,std::min(1., alpha1CM.Vect().Unit().Dot(helicityAxis)));
+				cosThetaH_a2 = std::max(-1.,std::min(1., alpha2CM.Vect().Unit().Dot(helicityAxis)));
 
 				thetaH_a1_deg = std::acos(cosThetaH_a1)*RADDEG;
 				thetaH_a2_deg = std::acos(cosThetaH_a2)*RADDEG;
@@ -2577,7 +2783,7 @@ void B10ha_SABREPID_Mult2(const char* input_filename){
 				alpha2AA.Boost(betaCMtoIntermediateCM);
 
 				cosThetaH_a1 = std::max(-1.,std::min(1., alpha1CM.Vect().Unit().Dot(helicityAxis)));
-				cosThetaH_a2 = std::max(-1.,std::min(1., alpha1CM.Vect().Unit().Dot(helicityAxis)));
+				cosThetaH_a2 = std::max(-1.,std::min(1., alpha2CM.Vect().Unit().Dot(helicityAxis)));
 
 				thetaH_a1_deg = std::acos(cosThetaH_a1)*RADDEG;
 				thetaH_a2_deg = std::acos(cosThetaH_a2)*RADDEG;
@@ -3422,7 +3628,7 @@ void B10ha_kin4mcPID_Mult2(const char* input_filename){
 				alpha2AA.Boost(betaCMtoIntermediateCM);
 
 				cosThetaH_a1 = std::max(-1.,std::min(1., alpha1CM.Vect().Unit().Dot(helicityAxis)));
-				cosThetaH_a2 = std::max(-1.,std::min(1., alpha1CM.Vect().Unit().Dot(helicityAxis)));
+				cosThetaH_a2 = std::max(-1.,std::min(1., alpha2CM.Vect().Unit().Dot(helicityAxis)));
 
 				thetaH_a1_deg = std::acos(cosThetaH_a1)*RADDEG;
 				thetaH_a2_deg = std::acos(cosThetaH_a2)*RADDEG;
