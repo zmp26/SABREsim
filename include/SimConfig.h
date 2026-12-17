@@ -71,12 +71,13 @@ private:
 	std::vector<std::string> targetLoss_par_;
 
 	//double straggleMu_, straggleSigma_, straggleLambda_;
-	uint64_t StraggleSeed;
+	uint64_t straggleseed;
 	std::vector<bool> enableStraggle_par_;
 	std::vector<std::string> targetStraggle_par_;
 
 	std::vector<std::string> deadLayerLoss_par_;
 
+	uint64_t beamseed;
 	std::string beam_profile_;
 	double beam_parX_, beam_parY_;
 	double beam_offsetX_, beam_offsetY_;

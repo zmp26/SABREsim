@@ -122,7 +122,7 @@ bool SimConfig::Parse(){
 		}
 		else if(section == "TargetAngularStraggling"){
 
-			if(key == "StraggleSeed"){
+			if(key == "straggleseed"){
 				if(val.empty() || val.front() == '-'){
 					ConsoleColorizer::PrintRed(Form("Error! Invalid StraggleSeed value: %s", val.c_str()));
 				} else {
@@ -131,12 +131,12 @@ bool SimConfig::Parse(){
 						unsigned long long seed_val = std::stoull(val, &parsed_chars, 10);
 						std::string trailing = Trim(val.substr(parsed_chars));
 						if(!trailing.empty()){
-							ConsoleColorizer::PrintRed(Form("Error! Unexpected trailing characters in StraggleSeed: %s", val.c_str()));
+							ConsoleColorizer::PrintRed(Form("Error! Unexpected trailing characters in straggleseed: %s", val.c_str()));
 						} else {
-							StraggleSeed = seed_val;
+							straggleseed = seed_val;
 						}
 					} catch(const std::exception&){
-						ConsoleColorizer::PrintRed(Form("Error! Could not parse StraggleSeed: %s", val.c_str()));
+						ConsoleColorizer::PrintRed(Form("Error! Could not parse straggleseed: %s", val.c_str()));
 					}
 				}
 			} 
@@ -164,7 +164,25 @@ bool SimConfig::Parse(){
 			}
 		}
 		else if(section == "Beamspot"){
-			if(key == "profile") beam_profile_ = val;
+			if(key == "beamseed"){
+				if(val.empty() || val.front() == '-'){
+					ConsoleColorizer::PrintRed(Form("Error! Invalid beamseed value: %s", val.c_str()));
+				} else {
+					try {
+						size_t parsed_chars = 0;
+						unsigned long long seed_val = std::stoull(val, &parsed_chars, 10);
+						std::string trailing = Trim(val.substr(parsed_chars));
+						if(!trailing.empty()){
+							ConsoleColorizer::PrintRed(Form("Error! Unexpected trailing characters in beamseed: %s", val.c_str()));
+						} else {
+							beamseed = seed_val;
+						}
+					} catch(const std::exception&){
+						ConsoleColorizer::PrintRed(Form("Error! Could not parse beamseed: %s", val.c_str()));
+					}
+				}
+			}
+			else if(key == "profile") beam_profile_ = val;
 			else if(key == "parX") beam_parX_ = std::stod(val);
 			else if(key == "parY") beam_parY_ = std::stod(val);
 			else if(key == "beam_offsetX") beam_offsetX_ = std::stod(val);
