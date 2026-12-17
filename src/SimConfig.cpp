@@ -122,7 +122,26 @@ bool SimConfig::Parse(){
 		}
 		else if(section == "TargetAngularStraggling"){
 
-			if(key.rfind("enableStraggle", 0) == 0){
+			if(key == "StraggleSeed"){
+				if(val.empty() || val.front() == '-'){
+					ConsoleColorizer::PrintRed(Form("Error! Invalid StraggleSeed value: %s", val.c_str()));
+				} else {
+					try {
+						size_t parsed_chars = 0;
+						unsigned long long seed_val = std::stoull(val, &parsed_chars, 10);
+						std::string trailing = Trim(val.substr(parsed_chars));
+						if(!trailing.empty()){
+							ConsoleColorizer::PrintRed(Form("Error! Unexpected trailing characters in StraggleSeed: %s", val.c_str()));
+						} else {
+							StraggleSeed = seed_val;
+						}
+					} catch(const std::exception&){
+						ConsoleColorizer::PrintRed(Form("Error! Could not parse StraggleSeed: %s", val.c_str()));
+					}
+				}
+			} 
+
+			else if(key.rfind("enableStraggle", 0) == 0){
 				int idx = key.back() - '0';
 				if(idx >= 1 && idx <= 4){
 					bool tmp = false;

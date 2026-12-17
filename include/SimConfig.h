@@ -71,6 +71,7 @@ private:
 	std::vector<std::string> targetLoss_par_;
 
 	//double straggleMu_, straggleSigma_, straggleLambda_;
+	uint64_t StraggleSeed;
 	std::vector<bool> enableStraggle_par_;
 	std::vector<std::string> targetStraggle_par_;
 
