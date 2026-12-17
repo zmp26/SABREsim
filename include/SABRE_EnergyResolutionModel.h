@@ -6,12 +6,12 @@
 #include <iostream>
 #include <fstream>
 #include <string>
+#include <cstdint>
 
 class SABRE_EnergyResolutionModel{
 public:
 	static constexpr int NUM_RINGS = 16;
 	static constexpr int NUM_WEDGES = 8;
-
 
 	SABRE_EnergyResolutionModel(double sigmaMeV=0.05, double thresholdMeV=1.0);
 
@@ -36,7 +36,13 @@ public:
 	bool detectEnergyInRing(int ring, double kinEnergyMeV, double& detectEnergyMeV);//detectEnergyMeV updated to kinEnergy with resolution applied if above threshold
 	bool detectEnergyInWedge(int wedge, double kinEnergyMeV, double& detectEnergyMeV);//detectEnergyMeV updated to kinEnergy with resolution applied if above threshold
 
+	void SetSeed(uint64_t s);
+	uint64_t GetSeed() const { return seed; }
+
 private:
+	uint64_t seed;
+	std::mt19937_64 rng_;
+
 	std::vector<double> ringSigmas;
 	std::vector<double> wedgeSigmas;
 	std::vector<double> ringThresholds;

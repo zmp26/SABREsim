@@ -1,12 +1,29 @@
 #include "SABRE_EnergyResolutionModel.h"
 
 SABRE_EnergyResolutionModel::SABRE_EnergyResolutionModel(double sigmaMeV, double thresholdMeV)
-	: ringSigmas(NUM_RINGS, sigmaMeV),
+	: seed(0),
+	  rng_(),
+	  ringSigmas(NUM_RINGS, sigmaMeV),
 	  wedgeSigmas(NUM_WEDGES, sigmaMeV),
 	  ringThresholds(NUM_RINGS,thresholdMeV),
 	  wedgeThresholds(NUM_WEDGES,thresholdMeV)
 {
-	//nothing
+	SetSeed(0);
+}
+
+void SABRE_EnergyResolutionModel::SetSeed(uint64_t s){
+	seed = s;
+	if (s == 0) {
+		std::random_device rd;
+		std::seed_seq seq{rd(), rd(), rd(), rd()};
+		rng_.seed(seq);
+	} else {
+		std::seed_seq seq{
+			static_cast<uint32_t>(seed & 0xffffffffULL),
+			static_cast<uint32_t>((seed >> 32) & 0xffffffffULL)
+		};
+		rng_.seed(seq);
+	}
 }
 
 std::normal_distribution<double> SABRE_EnergyResolutionModel::getRingNormalDist(int ring){
@@ -41,12 +58,10 @@ void SABRE_EnergyResolutionModel::setWedgeThreshold(int wedge, double thresholdM
 }
 
 double SABRE_EnergyResolutionModel::applyEnergyResolution(double kinEnergyMeV, double sigma){
-	std::random_device rd;
-	std::mt19937 gen(rd());//mersenne twister rng
 	if(sigma <= 0) return kinEnergyMeV;
 
 	std::normal_distribution<double> dist(0.,sigma);
-	double sample = dist(gen);
+	double sample = dist(rng_);
 	return kinEnergyMeV + sample;
 }
 
