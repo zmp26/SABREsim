@@ -93,6 +93,7 @@ private:
 	Nucleus ejectile_;
 	Nucleus recoil_;
 
+	uint64_t spsseed;
 	bool SPS_coinc;
 	double SPS_ThetaMin, SPS_ThetaMax, SPS_PhiMin, SPS_PhiMax;
 	double SPS_SigmaE, SPS_SigmaTheta, SPS_SigmaPhi;

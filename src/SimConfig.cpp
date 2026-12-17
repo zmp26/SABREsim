@@ -189,7 +189,25 @@ bool SimConfig::Parse(){
 			else if(key == "beam_offsetY") beam_offsetY_ = std::stod(val);
 		}
 		else if(section == "SPS"){
-			if(key == "Coincidence") std::istringstream(val) >> std::boolalpha >> SPS_coinc;
+			if(key == "spsseed"){
+				if(val.empty() || val.front() == '-'){
+					ConsoleColorizer::PrintRed(Form("Error! Invalid spsseed value: %s", val.c_str()));
+				} else {
+					try {
+						size_t parsed_chars = 0;
+						unsigned long long seed_val = std::stoull(val, &parsed_chars, 10);
+						std::string trailing = Trim(val.substr(parsed_chars));
+						if(!trailing.empty()){
+							ConsoleColorizer::PrintRed(Form("Error! Unexpected trailing characters in spsseed: %s", val.c_str()));
+						} else {
+							spsseed = seed_val;
+						}
+					} catch(const std::exception&){
+						ConsoleColorizer::PrintRed(Form("Error! Could not parse spsseed: %s", val.c_str()));
+					}
+				}
+			}
+			else if(key == "Coincidence") std::istringstream(val) >> std::boolalpha >> SPS_coinc;
 			else if(key == "ThetaMin") SPS_ThetaMin = std::stod(val);
 			else if(key == "ThetaMax") SPS_ThetaMax = std::stod(val);
 			else if(key == "PhiMin") SPS_PhiMin = std::stod(val);
