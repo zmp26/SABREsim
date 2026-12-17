@@ -43,3 +43,12 @@ Vec3 Beamspot::GeneratePoint(double z) const {
 	auto[dx,dy] = profile->Sample();
 	return Vec3(dx+xOffset, dy+yOffset, z);
 }
+
+Vec3 Beamspot::GeneratePoint(double z, uint64_t seed) const {
+	if(!profile){
+		return Vec3(xOffset, yOffset, z);//fallback of beam axis if no profile
+	}
+
+	auto[dx,dy] = profile->Sample(seed);
+	return Vec3(dx+xOffset, dy+yOffset, z);
+}

@@ -8,8 +8,22 @@ private:
 	std::mt19937 rng;
 	std::normal_distribution<> distY;
 
+	void seedRng(uint64_t seed) {
+		if (seed == 0) {
+			std::random_device rd;
+			std::seed_seq seq{rd(), rd(), rd(), rd()};
+			rng.seed(seq);
+		} else {
+			std::seed_seq seq{
+				static_cast<uint32_t>(seed & 0xffffffffULL),
+				static_cast<uint32_t>((seed >> 32) & 0xffffffffULL)
+			};
+			rng.seed(seq);
+		}
+	}
+
 public:
-	GaussianProfileY_FixedPointX(double sigmaY, unsigned int seed = std::random_device{}())
+	GaussianProfileY_FixedPointX(double sigmaY, uint64_t seed)
 		: rng(seed),
 		distY(0.,sigmaY)
 	{
@@ -19,6 +33,11 @@ public:
 
 	std::pair<double,double> Sample() override {
 		return {0.,distY(rng)};
+	}
+
+	std::pair<double, double> Sample(uint64_t seed) override {
+		seedRng(seed);
+		return {0., distY(rng)};
 	}
 
 	TString ToString() const override {

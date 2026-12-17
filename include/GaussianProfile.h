@@ -9,8 +9,22 @@ private:
 	std::normal_distribution<> distX;
 	std::normal_distribution<> distY;
 
+	void seedRng(uint64_t seed) {
+		if (seed == 0) {
+			std::random_device rd;
+			std::seed_seq seq{rd(), rd(), rd(), rd()};
+			rng.seed(seq);
+		} else {
+			std::seed_seq seq{
+				static_cast<uint32_t>(seed & 0xffffffffULL),
+				static_cast<uint32_t>((seed >> 32) & 0xffffffffULL)
+			};
+			rng.seed(seq);
+		}
+	}
+
 public:
-	GaussianProfile(double sigmaX, double sigmaY, unsigned int seed = std::random_device{}())
+	GaussianProfile(double sigmaX, double sigmaY, uint64_t seed)
 		: rng(seed),
 		  distX(0.,sigmaX),
 		  distY(0.,sigmaY)
@@ -20,6 +34,11 @@ public:
 	}
 
 	std::pair<double, double> Sample() override {
+		return {distX(rng), distY(rng)};
+	}
+
+	std::pair<double, double> Sample(uint64_t seed) override {
+		seedRng(seed);
 		return {distX(rng), distY(rng)};
 	}
 

@@ -10,6 +10,7 @@ public:
 	virtual ~BeamProfile() = default;
 
 	virtual std::pair<double, double> Sample() = 0;
+	virtual std::pair<double, double> Sample(uint64_t seed) = 0;
 
 	virtual TString ToString() const { return "BeamProfile"; };
 

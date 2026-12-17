@@ -16,6 +16,10 @@ public:
 		return {0., 0.};
 	}
 
+	std::pair<double, double> Sample(uint64_t seed) override {
+		return {0., 0.};
+	}
+
 	TString ToString() const override{
 		return "FixedPointProfile";
 	}

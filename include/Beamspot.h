@@ -57,6 +57,7 @@ public:
 	void SetBeamAxisOffset(double xoff, double yoff);
 
 	Vec3 GeneratePoint(double z = 0.0) const;
+	Vec3 GeneratePoint(double z, uint64_t seed) const;
 
 	double GetXOffset(){ return xOffset; }
 	double GetYOffset(){ return yOffset; }
