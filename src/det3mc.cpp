@@ -39,6 +39,7 @@ const std::pair<int, int> det3mc::offsets[] = {
 	  straggler_par2_(straggler_par2),
 	  straggler_par3_(straggler_par3),
 	  straggler_par4_(straggler_par4),
+	  straggle_rng_(),
 	  nkinevents_(0),
 	  nevents_(0),
 	  hitejSPS_(0),
@@ -53,14 +54,32 @@ const std::pair<int, int> det3mc::offsets[] = {
 
 	}
 
+void det3mc::InitStraggleRng(uint64_t seed) {
+	if (seed == 0) {
+		std::random_device rd;
+		std::seed_seq seq{rd(), rd(), rd(), rd()};
+		straggle_rng_.seed(seq);
+	} else {
+		std::seed_seq seq{
+			static_cast<uint32_t>(seed & 0xffffffffULL),
+			static_cast<uint32_t>((seed >> 32) & 0xffffffffULL)
+		};
+		straggle_rng_.seed(seq);
+	}
+}
+
 bool det3mc::ProcessParticle(Particle& p, const Vec3& origin, EventRecorder* rec, plot3mc* plotter, SimConfig* config, std::ostringstream& ss){
 
 	Vec3 traj;
 	traj.SetVectorSpherical(1, p.theta*DEGRAD, p.phi*DEGRAD);
 
 	if(config->GetStraggleEnabled(p.id)){
-		double dth = p.strag->Sample();
-		double dph = p.strag->SamplePhi();
+		double dth = 0.;
+		double dph = 0.;
+		if(p.strag){
+			dth = p.strag->Sample(straggle_rng_);
+			dph = p.strag->SamplePhi(straggle_rng_);
+		}
 
 		Vec3 etheta, ephi;
 		etheta.SetVectorCartesian(std::cos(p.theta*DEGRAD)*std::cos(p.phi*DEGRAD), std::cos(p.theta*DEGRAD)*std::sin(p.phi*DEGRAD), -std::sin(p.theta*DEGRAD));
@@ -130,6 +149,8 @@ bool det3mc::ProcessParticle(Particle& p, const Vec3& origin, EventRecorder* rec
 }
 
 void det3mc::Run(std::ifstream& infile, std::ofstream& outfile, EventRecorder* EventRecorder, plot3mc* RootPlotter, SimConfig* config){
+
+	InitStraggleRng(config->GetStraggleSeed());
 
 	//particles[0] = ejectile, particles[1] = recoil (NOT DIRECTLY MEASURED), particles[2,3] = resonance decay particles
 	Particle particles[4] = {

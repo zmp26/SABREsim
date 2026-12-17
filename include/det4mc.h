@@ -5,13 +5,14 @@
 #include <vector>
 #include <fstream>
 #include <cmath>
+#include <random>
+#include <cstdint>
 #include "SABRE_Detector.h"
 #include "SABRE_EnergyResolutionModel.h"
 #include "TargetEnergyLoss.h"
 #include "SABRE_DeadLayerModel.h"
 #include "Vec3.h"
 #include "TH1.h"
-#include <cmath>
 #include "Beamspot.h"
 #include "RootWriter.h"
 #include "structs.h"
@@ -24,22 +25,6 @@
 
 class det4mc{
 public:
-
-	// det4mc(std::vector<SABRE_Detector*>& SABRE_Array,
-	// 	   std::vector<SABRE_EnergyResolutionModel*>& SABREARRAY_EnergyResolutionModels,
-	// 	   TargetEnergyLoss* targetLoss_par1,
-	// 	   TargetEnergyLoss* targetLoss_par2,
-	// 	   TargetEnergyLoss* targetLoss_par3,
-	// 	   TargetEnergyLoss* targetLoss_par4,
-	// 	   SABRE_DeadLayerModel* deadLayerLoss_par1,
-	// 	   SABRE_DeadLayerModel* deadLayerLoss_par2,
-	// 	   SABRE_DeadLayerModel* deadLayerLoss_par3,
-	// 	   SABRE_DeadLayerModel* deadLayerLoss_par4,
-	// 	   Beamspot* beamspot,
-	// 	   TargetAngularStraggler* straggler_par1,
-	// 	   TargetAngularStraggler* straggler_par2,
-	// 	   TargetAngularStraggler* straggler_par3,
-	// 	   TargetAngularStraggler* straggler_par4);
 
 	det4mc(SABRE_Array* SABRE_Array_, SPS_Aperture* SPS_Aperture_,
 		   std::vector<SABRE_EnergyResolutionModel*>& SABREARRAY_EnergyResolutionModels,
@@ -127,6 +112,8 @@ private:
 	TargetAngularStraggler* straggler_par3_;
 	TargetAngularStraggler* straggler_par4_;
 
+	std::mt19937_64 straggle_rng_;
+
 	//counters for statistics:
 	long nkinevents_;
 	long nevents_;
@@ -156,6 +143,7 @@ private:
 
 	static const std::pair<int, int> offsets[];
 
+	void InitStraggleRng(uint64_t seed);
 	bool ProcessParticle(Particle& p, const Vec3& origin, EventRecorder* rec, plot4mc* plotter, SimConfig* config, std::ostringstream& ss);
 
 };

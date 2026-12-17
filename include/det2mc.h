@@ -45,7 +45,7 @@ public:
 		   TargetAngularStraggler* straggler_par1,
 		   TargetAngularStraggler* straggler_par2);
 
-	void Run(std::ifstream& infile, std::ofstream& outfile, RootWriter* RootWriter, plot2mc* RootPlotter, bool targetStraggle1, bool targetStraggle2);//RootWriter
+	//void Run(std::ifstream& infile, std::ofstream& outfile, RootWriter* RootWriter, plot2mc* RootPlotter, bool targetStraggle1, bool targetStraggle2);//RootWriter
 	void Run(std::ifstream& infile, std::ofstream& outfile, EventRecorder* EventRecorder, plot2mc* RootPlotter, SimConfig* config);//EventRecorder
 
 

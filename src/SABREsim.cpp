@@ -50,7 +50,7 @@ SABREsim::SABREsim(const std::string& configFilename)
       onePartHits_(0), twoPartHits_(0), threePartHits_(0), fourPartHits_(0)
 {
 
-	srand(static_cast<unsigned>(time(nullptr)));
+	//srand(static_cast<unsigned>(time(nullptr)));
 
 	config_ = new SimConfig(configFilename);
 	if(!config_->Parse()){
@@ -70,11 +70,12 @@ SABREsim::SABREsim(const std::string& configFilename)
 
 	SABRE_Array_ = new SABRE_Array();
 	sps = new SPS_Aperture(
-										config_->GetSPSApertureDist(),
-										config_->GetSPSThetaMin(), config_->GetSPSThetaMax(),
-										config_->GetSPSPhiMin(), config_->GetSPSPhiMax(),
-										config_->GetSPSSigmaE(), config_->GetSPSSigmaTheta(), config_->GetSPSSigmaPhi()
-									);
+							config_->GetSPSApertureDist(),
+							config_->GetSPSThetaMin(), config_->GetSPSThetaMax(),
+							config_->GetSPSPhiMin(), config_->GetSPSPhiMax(),
+							config_->GetSPSSigmaE(), config_->GetSPSSigmaTheta(), config_->GetSPSSigmaPhi(),
+							config_->GetSPSSeed()
+							);
 
 	RootWriter_ = new RootWriter(treeFilename_);
 	RootWriter_->SetReaction(config_->GetReaction());
@@ -189,9 +190,17 @@ void SABREsim::InitializeDetectors(bool WriteCornersToFile){
 
 bool SABREsim::InitializeModels(){
 	//energy resolution models (eventually, config_ should have the ability to set the resolution and cut off below dynamically)
+	uint64_t resseed = config_->GetSABREResolutionSeed();
 	for(size_t i=0; i<SABRE_Array_->size(); i++){
 		//SABRE_EnergyResolutionModel* m = new SABRE_EnergyResolutionModel(0.05, 0.100);
 		SABRE_EnergyResolutionModel *m = new SABRE_EnergyResolutionModel(config_->GetSABREDefaultResolutionMeV(), config_->GetSABREDefaultThresholdMeV());
+		// SABREARRAY_EnergyResolutionModels_.push_back(m);
+
+		//derive a per-SABRE seed when resseed != 0
+		//basically, each sabre detector gets a different seed but in a reproducible way based on seed provided in config
+		uint64_t detectorSeed = (resseed == 0) ? 0ULL : (resseed ^ (0x9e3779b97f4a7c15ULL * (static_cast<uint64_t>(i) + 1ULL)));
+
+		m->SetSeed(detectorSeed);
 		SABREARRAY_EnergyResolutionModels_.push_back(m);
 	}
 
@@ -289,13 +298,15 @@ bool SABREsim::InitializeModels(){
 void SABREsim::InitializeBeamspot(){
 
 	if(config_->GetBeamProfile() == "gaussian" || config_->GetBeamProfile() == "gaus"){
-		profile_ = new GaussianProfile(config_->GetBeamParX(),config_->GetBeamParY());
+		profile_ = new GaussianProfile(config_->GetBeamParX(),config_->GetBeamParY(), config_->GetBeamSeed());
 	} else if(config_->GetBeamProfile() == "fixedPoint" || config_->GetBeamProfile() == "fixedpoint"){
 		profile_ = new FixedPointProfile();
 	} else if(config_->GetBeamProfile() == "gausxfixedy" || config_->GetBeamProfile() == "fixedygausx") {
-		profile_ = new GaussianProfileX_FixedPointY(config_->GetBeamParX());
+		profile_ = new GaussianProfileX_FixedPointY(config_->GetBeamParX(), config_->GetBeamSeed());
 	} else if(config_->GetBeamProfile() == "gausyfixedx" || config_->GetBeamProfile() == "fixedxgausy") {
-		profile_ = new GaussianProfileY_FixedPointX(config_->GetBeamParY());
+		profile_ = new GaussianProfileY_FixedPointX(config_->GetBeamParY(), config_->GetBeamSeed());
+	} else if(config_->GetBeamProfile() == "uniform") {
+		profile_ = new UniformProfile(config_->GetBeamParX(), config_->GetBeamParY(), config_->GetBeamSeed());
 	} else {
 		profile_ = new FixedPointProfile();
 		ConsoleColorizer::PrintRed("\nError! Beam profile in config file not found, defaulting to fixed point!\n\n");
@@ -421,7 +432,7 @@ void SABREsim::Run(){
 		uniformbeam.SetProfile(new UniformProfile(0.01,0.01));
 		uniformbeam.SetBeamAxisOffset(0.,0.);
 
-		gaussianbeam.SetProfile(new GaussianProfile(0.01, 0.01));
+		gaussianbeam.SetProfile(new GaussianProfile(0.01, 0.01, 1));
 		gaussianbeam.SetBeamAxisOffset(0.,0.);
 
 		TH2D* uniformbeam_xy = new TH2D("uniformbeam_xy","uniformbeam_xy", 1000, -0.05, 0.05, 1000, -0.05, 0.05);

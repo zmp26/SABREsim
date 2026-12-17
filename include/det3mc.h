@@ -5,6 +5,8 @@
 #include <vector>
 #include <string>
 #include <sstream>
+#include <random>
+#include <cstdint>
 #include "structs.h"
 #include "SABRE_Array.h"
 #include "plot3mc.h"
@@ -101,6 +103,8 @@ private:
 	TargetAngularStraggler* straggler_par3_;
 	TargetAngularStraggler* straggler_par4_;
 
+	std::mt19937_64 straggle_rng_;
+
 	//counters for statistics:
 	long nkinevents_;
 	long nevents_;
@@ -129,6 +133,7 @@ private:
 
 	static const std::pair<int, int> offsets[];
 
+	void InitStraggleRng(uint64_t seed);
 	bool ProcessParticle(Particle& p, const Vec3& origin, EventRecorder* rec, plot3mc* plotter, SimConfig* config, std::ostringstream& ss);
 
 };
