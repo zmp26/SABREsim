@@ -200,7 +200,25 @@ bool SimConfig::Parse(){
 			else if(key == "ApertureDist") SPS_ApertureDist = std::stod(val);
 		}
 		else if(section == "SABRE"){
-			if(key == "DefaultResolutionMeV") SABRE_DefaultResolutionMeV = std::stod(val);
+			if(key == "resolutionseed"){
+				if(val.empty() || val.front() == '-'){
+					ConsoleColorizer::PrintRed(Form("Error! Invalid resolutionseed value: %s", val.c_str()));
+				} else {
+					try {
+						size_t parsed_chars = 0;
+						unsigned long long seed_val = std::stoull(val, &parsed_chars, 10);
+						std::string trailing = Trim(val.substr(parsed_chars));
+						if(!trailing.empty()){
+							ConsoleColorizer::PrintRed(Form("Error! Unexpected trailing characters in resolutionseed: %s", val.c_str()));
+						} else {
+							resolutionseed = seed_val;
+						}
+					} catch(const std::exception&){
+						ConsoleColorizer::PrintRed(Form("Error! Could not parse resolutionseed: %s", val.c_str()));
+					}
+				}
+			}
+			else if(key == "DefaultResolutionMeV") SABRE_DefaultResolutionMeV = std::stod(val);
 			else if(key == "DefaultThresholdMeV") SABRE_DefaultThresholdMeV = std::stod(val);
 		}
 	}

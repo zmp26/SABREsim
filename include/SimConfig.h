@@ -61,6 +61,8 @@ public:
 	const double GetSABREDefaultThresholdMeV() const { return SABRE_DefaultThresholdMeV; }
 
 private:
+	std::string Trim(const std::string& s);
+
 	MassTable *masstable;
 
 	std::string filename_;
@@ -86,8 +88,6 @@ private:
 	double beam_energy_;
 	double recoil_excitation_energy_;
 
-	std::string Trim(const std::string& s);
-
 	Nucleus beam_;
 	Nucleus target_;
 	Nucleus ejectile_;
@@ -98,6 +98,7 @@ private:
 	double SPS_SigmaE, SPS_SigmaTheta, SPS_SigmaPhi;
 	double SPS_ApertureDist;
 
+	uint64_t resolutionseed;
 	double SABRE_DefaultResolutionMeV;
 	double SABRE_DefaultThresholdMeV;
 
