@@ -11,9 +11,13 @@ public:
 	SPS_Aperture(double r, 
 				 double thetaMin, double thetaMax,
 				 double phiMin, double phiMax,
-				 double sigE=0., double sigTheta=0., double sigPhi=0.);
+				 double sigE=0., double sigTheta=0., double sigPhi=0.,
+				 uint64_t seed=0ULL);
 
 	~SPS_Aperture();
+
+	void SetSeed(uint64_t s);
+	uint64_t GetSeed() const { return seed_; }
 
 	bool IsDetected(const Vec3& traj, const Vec3& origin) const;
 
@@ -31,6 +35,7 @@ private:
 
 	double ApplyGaussian(double value, double sigma) const;
 
+	uint64_t seed_;
 
 	double radius, thetaMin, thetaMax, phiMin, phiMax;
 

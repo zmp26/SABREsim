@@ -4,18 +4,35 @@
 SPS_Aperture::SPS_Aperture(double r,
 						   double thetaMin, double thetaMax,
 						   double phiMin, double phiMax,
-						   double sigmaE, double sigmaTheta, double sigmaPhi)
-	: radius(r), thetaMin(thetaMin), thetaMax(thetaMax), phiMin(phiMin), phiMax(phiMax),
-	  sigmaE(sigmaE), sigmaTheta(sigmaTheta), sigmaPhi(sigmaPhi)
+						   double sigmaE, double sigmaTheta, double sigmaPhi,
+						   uint64_t seed)
+	: seed_(0),
+	  radius(r), thetaMin(thetaMin), thetaMax(thetaMax), phiMin(phiMin), phiMax(phiMax),
+	  sigmaE(sigmaE), sigmaTheta(sigmaTheta), sigmaPhi(sigmaPhi),
+	  gen()
 {
-	std::random_device rd;
-	gen.seed(rd());
+	SetSeed(seed);
 
 	// std::cout << "Theta range: [" << thetaMin << ", " << thetaMax << "]\n";
 	// std::cout << "Phi range: [" << phiMin << ", " << phiMax << "]\n";
 }
 
 SPS_Aperture::~SPS_Aperture() {}
+
+void SPS_Aperture::SetSeed(uint64_t s) {
+	seed_ = s;
+	if (s == 0) {
+		std::random_device rd;
+		std::seed_seq seq{rd(), rd(), rd(), rd()};
+		gen.seed(seq);
+	} else {
+		std::seed_seq seq{
+			static_cast<uint32_t>(s & 0xffffffffULL),
+			static_cast<uint32_t>((s >> 32) & 0xffffffffULL)
+		};
+		gen.seed(seq);
+	}
+}
 
 /*
  *	IsDetected() solves for intersection of a ray with trajectory traj from some
