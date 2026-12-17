@@ -30,6 +30,7 @@ public:
 	const std::string& GetDeadLayerLoss(int i) const { return deadLayerLoss_par_.at(i-1); }
 	const std::string& GetTargetStraggler(int i) const { return targetStraggle_par_.at(i-1); }
 
+	uint64_t GetBeamSeed() const { return beamseed; }
 	const std::string& GetBeamProfile() const { return beam_profile_; }
 	double GetBeamParX() const { return beam_parX_; }
 	double GetBeamParY() const { return beam_parY_; }
@@ -40,6 +41,7 @@ public:
 	double GetBeamEnergy() const { return beam_energy_; }
 	double GetRecoilExcitationEnergy() const { return recoil_excitation_energy_; }
 
+	uint64_t GetStraggleSeed() const { return straggleseed; }
 	bool GetStraggleEnabled(int i) const { return enableStraggle_par_.at(i-1); }
 	std::string GetStraggle(int i) const { return targetStraggle_par_.at(i-1); }
 
@@ -48,6 +50,7 @@ public:
 	const Nucleus& GetEjectile() const { return ejectile_; }
 	const Nucleus& GetRecoil() const { return recoil_; }
 
+	uint64_t GetSPSSeed() const { return spsseed; }
 	const bool GetSPSCoincidence() const { return SPS_coinc; }
 	const double GetSPSThetaMin() const { return SPS_ThetaMin; }
 	const double GetSPSThetaMax() const { return SPS_ThetaMax; }
@@ -57,6 +60,8 @@ public:
 	const double GetSPSSigmaTheta() const { return SPS_SigmaTheta; }
 	const double GetSPSSigmaPhi() const { return SPS_SigmaPhi; }
 	const double GetSPSApertureDist() const { return SPS_ApertureDist; }
+
+	uint64_t GetSABREResolutionSeed() const { return resolutionseed; }
 	const double GetSABREDefaultResolutionMeV() const { return SABRE_DefaultResolutionMeV; }
 	const double GetSABREDefaultThresholdMeV() const { return SABRE_DefaultThresholdMeV; }
 
