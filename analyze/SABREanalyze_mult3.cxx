@@ -67,6 +67,15 @@ std::pair<TVector3,TVector3> getJacobiMomenta(TVector3 k1, TVector3 k2, TVector3
 	return std::make_pair(kx,ky);
 }
 
+//helper function to build 4 vectors
+TLorentzVector Build4Vector(double EMeV, double thetadeg, double phideg, double massMeV) {
+	double p = std::sqrt(EMeV*EMeV + 2.*EMeV*massMeV);//p = sqrt(E^2 + 2*E*M)
+	double px = p*std::sin(thetadeg*DEGRAD)*std::cos(phideg*DEGRAD);
+	double py = p*std::sin(thetadeg*DEGRAD)*std::sin(phideg*DEGRAD);
+	double pz = p*std::cos(thetadeg*DEGRAD);
+	return TLorentzVector(px, py, pz, EMeV+massMeV);
+}
+
 // helper function following Curtis Meyer's Dalitz Plot convention for helicity frame:
 // intermediate resonance a -> 2 + 3 with theta_2h = angle of particle 2 in rest frame
 // Computes cos(theta_2h) and theta_2h (in degrees) for decay a -> 2 + 3
@@ -3729,4 +3738,242 @@ void B10ha_kin4mcPID_Mult2(const char* input_filename){
 	delete outfile;
 
 	std::cout << "Finished! Processed " << numentries << " events. Output stored in " << out_str << std::endl;
+}
+
+//B10ha_SABREPID_N3_M1
+void B10ha_SABREPID_Mult1(const char* input_filename){
+
+	double mass_a = 3727.38;
+	double mass_p = 938.271;
+	double massgs_9B = 8393.31;
+	double massgs_8Be = 7454.85;
+	double massgs_5Li = 4667.62;
+
+	std::string s = input_filename;
+	size_t last_dot = s.find_last_of(".");
+	std::string stem = (last_dot == std::string::npos ? s : s.substr(0, last_dot));
+	std::string out_str = stem + "_SABREPID_Mult1.root";
+
+	TFile *infile = TFile::Open(input_filename, "READ");
+	if(!infile || infile->IsZombie()){
+		std::cerr << "Error: Cannot open " << input_filename << std::endl;
+		infile->Close();
+		return;
+	}
+
+	//input ttree for 2 detected hits:
+	TTree *intree = (TTree*)infile->Get("mult1");
+	if(!intree){
+		std::cerr << "Error: Cannot get TTree 'mult1' from " << input_filename << std::endl;
+		infile->Close();
+		return;
+	}
+
+	double Ex, SPSE, SPSTheta, SPSPhi;
+	intree->SetBranchAddress("ExE", &Ex);
+	intree->SetBranchAddress("SPSEnergy", &SPSE);
+	intree->SetBranchAddress("SPSTheta", &SPSTheta);
+	intree->SetBranchAddress("SPSPhi", &SPSPhi);
+
+	double E, theta, phi, wedgeE;
+	double kinE[4], kintheta[4], kinphi[4];//[0] = ejectile, [1] = decay1/bu1,	[2] = decay2/bu2,	[3] = decay3/bu3
+	int ringStrip, wedgeStrip;
+	intree->SetBranchAddress("SabreRingEnergy_hit1", &E);
+	intree->SetBranchAddress("SabreWedgeEnergy_hit1", &wedgeE);
+	intree->SetBranchAddress("thetalab_hit1", &theta);
+	intree->SetBranchAddress("philab_hit1", &phi);
+	intree->SetBranchAddress("SabreWedge_hit1", &wedgeStrip);
+	intree->SetBranchAddress("SabreRing_hit1", &ringStrip);
+
+	// intree->SetBranchAddress("kin_e", kinE);
+	// intree->SetBranchAddress("kin_theta", kintheta);
+	// intree->SetBranchAddress("kin_phi", kinphi);
+
+	long numentries = intree->GetEntries();
+
+	TFile *outfile = new TFile(out_str.c_str(), "RECREATE");
+	TDirectory *sliceDir = outfile->mkdir("slices");
+
+	outfile->cd();
+
+	TH2D *hMissingDalitz = new TH2D("hMissingDalitz", "M^{2}_{p+#alpha} vs M^{2}_{#alpha+#alpha};M^{2}_{#alpha+#alpha};M^{2}_{p+#alpha}",
+									800, 55.57e6, 55.69e6,
+									800, 21.76e6, 21.84e6);
+	hMissingDalitz->SetDirectory(outfile);
+
+	TH2D *hMissingDalitzEx = new TH2D("hMissingDalitzEx", "M_{p+#alpha}-M(^{5}Li) vs M^{2}_{#alpha+#alpha}-M(^{8}Be)", 1600, -1, 7, 1600, -1, 7);
+	hMissingDalitzEx->SetDirectory(outfile);
+
+	TH1D *hObserveE = new TH1D("hObserveE", "SABRE E", 1600, -1, 7);
+	hObserveE->SetDirectory(outfile);
+
+
+	//lambda to calculate dalitz boundary as function of excitation energy
+	auto MakeDalitzBoundary = [&](double W, int sliceindex, double sliceEMin, double sliceEMax, int npoints=500) -> TGraph*
+	{
+		// W = invariant mass of parent resonance, W = E_tot = M(9B_gs) + AVGEX(sliceindex)
+		// (take the average Ex to be the middle value between the Ex min and max for the given slice)
+
+		//Plot axes:
+		// x = M^2_{aa} = M^2{23} = s_aa = s_23
+		// y = M^2_{pa} = M^2{12} = s_pa = s_12
+
+		const double xmin = 4.*mass_a*mass_a;			// (2m_a)^2
+		const double xmax = std::pow(W - mass_p, 2);	// (W - m_p)^2
+
+		std::vector<double> x;
+		std::vector<double> y;
+
+		x.reserve(2*npoints);
+		y.reserve(2*npoints);
+
+		//upper branch: ymax(x)
+		for(int j=0; j<npoints; j++){
+			const double frac = static_cast<double>(j)/(npoints-1);
+			const double s_aa = xmin + frac*(xmax-xmin);
+
+			const double lambda_aa = Kallen(s_aa, mass_a*mass_a, mass_a*mass_a);
+			const double lambda_W = Kallen(W*W, s_aa, mass_p*mass_p);
+
+			const double radical = std::sqrt(std::max(0., lambda_aa*lambda_W));
+
+			const double center = mass_p*mass_p + mass_a*mass_a + ((W*W - mass_p*mass_p - s_aa)*s_aa)/(2.*s_aa);
+
+			const double yPlus = center + radical/(2.0*s_aa);
+
+			x.push_back(s_aa);
+			y.push_back(yPlus);
+		}
+
+		//loewr branch: ymin(x)
+		for(int j=npoints-1; j>=0; j--){
+			const double frac = static_cast<double>(j)/(npoints-1);
+			const double s_aa = xmin + frac*(xmax - xmin);
+
+			const double lambda_aa = Kallen(s_aa, mass_a*mass_a, mass_a*mass_a);
+			const double lambda_W = Kallen(W*W, s_aa, mass_p*mass_p);
+
+			const double radical = std::sqrt(std::max(0., lambda_aa*lambda_W));
+
+			const double center = mass_p*mass_p + mass_a*mass_a + ((W*W - mass_p*mass_p - s_aa)*s_aa)/(2.*s_aa);
+
+			const double yMinus = center - radical/(2.*s_aa);
+
+			x.push_back(s_aa);
+			y.push_back(yMinus);
+		}
+
+		TGraph* graph = new TGraph(static_cast<int>(x.size()), x.data(), y.data());
+
+		graph->SetName(Form("gDalitzBoundary_%03d", sliceindex));
+		graph->SetTitle(Form("Dalitz Boundary, E_{x}=%.2f-%.2f MeV;M^{2}_{#alpha#alpha};M^{2}_{p#alpha}",sliceEMin,sliceEMax));
+		graph->SetLineColor(kRed+1);
+		graph->SetLineWidth(2);
+		graph->SetLineStyle(1);
+		graph->SetFillStyle(0);
+
+		return graph;
+	};
+
+	//prep vector of Dalitz slices here:
+	double eMin=0.;
+	double eMax=7.;
+	double eStep=0.02;//updated to 20 keV steps from 100 keV steps
+	int nSlices = static_cast<int>((eMax-eMin)/eStep);
+	std::vector<TH2D*> vDalitz(nSlices, nullptr);
+	std::vector<TGraph*> vDalitzBoundary(nSlices, nullptr);
+
+	for(int i=0; i<nSlices; i++){
+		double currentEMin = eMin + i*eStep;
+		double currentEMax = eMin + (i+1)*eStep;
+		double currentECenter = 0.5*(currentEMin+currentEMax);
+
+		TString name = Form("hDalitz_%d_%.1f_%.1f", i, currentEMin, currentEMax);
+		TString title = Form("M^{2}_{p+#alpha} vs M^{2}_{#alpha+#alpha} [%.3f - %.3f MeV];M^{2}_{#alpha+#alpha};M^{2}_{p+#alpha}", currentEMin, currentEMax);
+
+		vDalitz[i] = new TH2D(name.Data(), title.Data(),
+							  100, 55.57e6, 55.69e6,
+							  100, 21.76e6, 21.84e6);
+		vDalitz[i]->SetDirectory(sliceDir);
+
+		const double W = massgs_9B + currentECenter;
+
+		vDalitzBoundary[i] = MakeDalitzBoundary(W, i, currentEMin, currentEMax);
+
+	}
+
+	TH2D *hRecoilExSPS_vs_RecoilExSABRE = new TH2D("hRecoilExSPS_vs_RecoilExSABRE", "Recoil Ex SPS vs Recoil Ex SABRE;SABRE;SPS", 100, 0, 10, 100, 0, 10);
+
+	double ExSPS, SABREsumE, missing_aa_M2, missing_pa_M2;
+	TLorentzVector missingsum_aa, missingsum_pa;
+	TLorentzVector observe_p, observe_a;
+
+	TTree *outtree = new TTree("PID_Mult1","PID_Mult1");
+	outtree->SetDirectory(outfile);
+
+	outtree->Branch("ExSPS", &ExSPS);
+	outtree->Branch("SABREsumE", &SABREsumE);
+
+	outtree->Branch("missing_aa", &missingsum_aa);
+	outtree->Branch("missing_aa_M2", &missing_aa_M2);
+	outtree->Branch("observe_p", &observe_p);
+	outtree->Branch("missing_pa", &missingsum_pa);
+	outtree->Branch("missing_pa_M2", &missing_pa_M2);
+	outtree->Branch("observe_a", &observe_a);
+
+	for(long i=0; i<numentries; i++){
+		intree->GetEntry(i);
+
+		ExSPS = Ex;
+		SABREsumE = E;
+
+		
+		// Reconstruct expected 4-momentum of recoil from initial kinematics
+		TLorentzVector beam, target, ejectile, recoil;
+		//TLorentzVector observe_p, observe_a, missingsumaa, missingsum_pa;
+		double beamE_MeV = 7.5;
+		double beamM_MeVc2 = 2808.39;
+		double beam_p = std::sqrt(beamE_MeV * (beamE_MeV + 2.0 * beamM_MeVc2));
+		beam.SetPxPyPzE(0.0, 0.0, beam_p, beamE_MeV + beamM_MeVc2);
+		double targetM_MeVc2 = 9324.44;
+		target.SetPxPyPzE(0.0, 0.0, 0.0, targetM_MeVc2);
+		double ejectileM_MeVc2 = 3727.38;
+		ejectile = Build4Vector(SPSE, SPSTheta, SPSPhi, ejectileM_MeVc2);
+
+		recoil = beam + target - ejectile;
+
+		//first assume we detect a proton:
+		double protonM_MeVc2 = 938.271;
+		observe_p = Build4Vector(E, theta, phi, protonM_MeVc2);
+		missingsum_aa = recoil - observe_p;
+		missing_aa_M2 = missingsum_aa.M2();
+
+		//next assume we detect an alpha:
+		double alphaM_MeVc2 = 3727.38;
+		observe_a = Build4Vector(E, theta, phi, alphaM_MeVc2);
+		missingsum_pa = recoil - observe_a;
+		missing_pa_M2 = missingsum_pa.M2();
+
+		//fill histograms:
+		/*
+			hMissingDalitz
+			hRecoilExSPS_vs_RecoilExSABRE
+		*/
+
+		hObserveE->Fill(E);
+		hMissingDalitzEx->Fill(missingsum_aa.M() - massgs_8Be, missingsum_pa.M() - massgs_5Li);
+		hMissingDalitz->Fill(missingsum_aa.M2(), missingsum_pa.M2());
+		hRecoilExSPS_vs_RecoilExSABRE->Fill(ExSPS, E);
+
+		int sliceIndex = static_cast<int>((Ex-eMin)/eStep);
+		if(sliceIndex >= 0 && sliceIndex < nSlices){
+			vDalitz[sliceIndex]->Fill(missingsum_aa.M2(), missingsum_pa.M2());
+		}
+
+
+		outtree->Fill();
+	}
+
+	outfile->Write();
+
 }
